@@ -109,66 +109,42 @@ div[data-testid="stMetric"] {
 
 
 # ============================================================
-# 3. MEMUAT DATA EKSPERIMEN
+# 3. MEMUAT DATA EKSPERIMEN DARI GITHUB REPOSITORY
 # ============================================================
 
 @st.cache_data
 def load_data():
 
-    required_files = [
-        "experiment_results.csv",
-        "class_distribution.csv",
-        "ctgan_diagnostics.csv",
-        "split_distribution.csv",
-        "dataset_audit.csv",
-        "experiment_metadata.json",
-    ]
+    file_paths = {
+        "results": DATA_DIR / "revised_experiment_results.csv",
+        "ratios": DATA_DIR / "revised_class_distribution.csv",
+        "diagnostics": DATA_DIR / "revised_ctgan_diagnostics.csv",
+        "splits": DATA_DIR / "revised_split_distribution.csv",
+        "metadata": DATA_DIR / "experiment_metadata.json",
+    }
 
     missing_files = [
-        name for name in required_files
-        if not (DATA_DIR / name).exists()
+        path.name
+        for path in file_paths.values()
+        if not path.exists()
     ]
 
     if missing_files:
         raise FileNotFoundError(
-            "File berikut belum tersedia di folder data/: "
+            "File berikut belum ditemukan di folder data/: "
             + ", ".join(missing_files)
         )
 
-    results = pd.read_csv(
-        DATA_DIR / "experiment_results.csv"
-    )
-
-    ratios = pd.read_csv(
-        DATA_DIR / "class_distribution.csv"
-    )
-
-    diagnostics = pd.read_csv(
-        DATA_DIR / "ctgan_diagnostics.csv"
-    )
-
-    splits = pd.read_csv(
-        DATA_DIR / "split_distribution.csv"
-    )
-
-    audit = pd.read_csv(
-        DATA_DIR / "dataset_audit.csv"
-    )
+    results = pd.read_csv(file_paths["results"])
+    ratios = pd.read_csv(file_paths["ratios"])
+    diagnostics = pd.read_csv(file_paths["diagnostics"])
+    splits = pd.read_csv(file_paths["splits"])
 
     metadata = json.loads(
-        (DATA_DIR / "experiment_metadata.json").read_text(
-            encoding="utf-8"
-        )
+        file_paths["metadata"].read_text(encoding="utf-8")
     )
 
-    return (
-        results,
-        ratios,
-        diagnostics,
-        splits,
-        audit,
-        metadata
-    )
+    return results, ratios, diagnostics, splits, metadata
 
 
 try:
@@ -177,15 +153,17 @@ try:
         ratios,
         diagnostics,
         splits,
-        audit,
         metadata
     ) = load_data()
 
 except Exception as exc:
     st.error(f"Data hasil eksperimen tidak dapat dibaca: {exc}")
+
     st.info(
-        "Pastikan seluruh file CSV dan JSON berada di folder data/."
+        "Pastikan seluruh file CSV dan JSON berada di folder data/ "
+        "dengan nama file yang sesuai."
     )
+
     st.stop()
 
 
@@ -217,10 +195,68 @@ missing_columns = [
 
 if missing_columns:
     st.error(
-        "Kolom berikut tidak ditemukan pada experiment_results.csv: "
+        "Kolom berikut tidak ditemukan pada "
+        "revised_experiment_results.csv: "
         + ", ".join(missing_columns)
     )
     st.stop()
+
+
+required_ratio_columns = [
+    "Scenario",
+    "Actual fraud rate",
+    "Method",
+]
+
+missing_ratio_columns = [
+    col for col in required_ratio_columns
+    if col not in ratios.columns
+]
+
+if missing_ratio_columns:
+    st.error(
+        "Kolom distribusi kelas tidak lengkap: "
+        + ", ".join(missing_ratio_columns)
+    )
+    st.stop()
+
+
+required_split_columns = [
+    "Subset",
+    "Rows",
+]
+
+missing_split_columns = [
+    col for col in required_split_columns
+    if col not in splits.columns
+]
+
+if missing_split_columns:
+    st.error(
+        "Kolom pembagian data tidak lengkap: "
+        + ", ".join(missing_split_columns)
+    )
+    st.stop()
+
+
+required_diagnostic_columns = [
+    "Scenario",
+    "Feature",
+    "KS statistic",
+]
+
+missing_diagnostic_columns = [
+    col for col in required_diagnostic_columns
+    if col not in diagnostics.columns
+]
+
+if missing_diagnostic_columns:
+    st.error(
+        "Kolom diagnostik CTGAN tidak lengkap: "
+        + ", ".join(missing_diagnostic_columns)
+    )
+    st.stop()
+
 
 metric_options = [
     "Average Precision (AP)",
@@ -347,13 +383,13 @@ if page == "Ringkasan":
         sns.barplot(
             x=["Normal", "Fraud"],
             y=[283253, 473],
-            ax=ax,
             hue=["Normal", "Fraud"],
             palette={
                 "Normal": "#3b82f6",
                 "Fraud": "#f59e0b"
             },
             legend=False,
+            ax=ax,
         )
 
         ax.set_ylabel("Jumlah transaksi")
@@ -755,11 +791,10 @@ elif page == "Data Eksperimen":
 
     st.subheader("Data Hasil Eksperimen")
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3 = st.tabs([
         "Metrik Model",
         "Distribusi Kelas",
-        "Data Split",
-        "Audit Dataset"
+        "Data Split"
     ])
 
     with tab1:
@@ -773,7 +808,7 @@ elif page == "Data Eksperimen":
         st.download_button(
             "Unduh hasil evaluasi CSV",
             results.to_csv(index=False).encode("utf-8"),
-            "experiment_results.csv",
+            "revised_experiment_results.csv",
             "text/csv"
         )
 
@@ -788,7 +823,7 @@ elif page == "Data Eksperimen":
         st.download_button(
             "Unduh distribusi kelas CSV",
             ratios.to_csv(index=False).encode("utf-8"),
-            "class_distribution.csv",
+            "revised_class_distribution.csv",
             "text/csv"
         )
 
@@ -803,22 +838,7 @@ elif page == "Data Eksperimen":
         st.download_button(
             "Unduh data split CSV",
             splits.to_csv(index=False).encode("utf-8"),
-            "split_distribution.csv",
-            "text/csv"
-        )
-
-    with tab4:
-
-        st.dataframe(
-            audit,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        st.download_button(
-            "Unduh audit dataset CSV",
-            audit.to_csv(index=False).encode("utf-8"),
-            "dataset_audit.csv",
+            "revised_split_distribution.csv",
             "text/csv"
         )
 
